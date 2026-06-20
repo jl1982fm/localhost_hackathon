@@ -1,0 +1,10 @@
+# Hospital Patient Tracking Pipeline – Dependencies
+cognee>=0.1.40
+openai>=1.30.0
+pydantic>=2.7.0
+asyncio
+neo4j>=5.20.0          # optional: production graph DB
+qdrant-client>=1.9.0   # optional: production vector store
+python-dotenv>=1.0.0
+fastapi>=0.111.0        # optional: REST API wrapper
+uvicorn>=0.30.0
