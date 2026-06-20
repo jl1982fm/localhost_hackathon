@@ -7,10 +7,7 @@
 # 1. Install dependencies
 pip install -r requirements.txt
 
-# 2. Set your OpenAI key
-export OPENAI_API_KEY=sk-...
-
-# 3. Run the demo
+# 2. Run the demo
 python hospital_cognee_pipeline.py
 
 # 4. (Optional) Run with Neo4j + Qdrant via Docker
