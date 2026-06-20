@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="slides-format" content="viewport">
+    <title>Hospital Patient Tracking Pipeline – Cognee</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+    <style type="text/tailwindcss">
+        @theme {
+            --color-bg: #0b1120;
+            --color-bg-deep: #060c17;
+            --color-surface: #131e30;
+            --color-text: #e8f1ff;
+            --color-text-secondary: #94b4d4;
+            --color-text-muted: #5a7a99;
+            --color-accent-1: #38bdf8;
+            --color-accent-2: #818cf8;
+            --color-accent-3: #34d399;
+            --color-glass-bg: rgba(255,255,255,0.05);
+            --color-glass-border: rgba(255,255,255,0.08);
+            --color-vignette: rgba(0,0,0,0.45);
+            --font-display: 'Instrument Serif', Georgia, serif;
+            --font-body: 'Inter', sans-serif;
+        }
+    </style>
+
+    <style>
+        :root {
+            --color-bg: #0b1120;
+            --color-text: #e8f1ff;
+            --glow-color-rgb: 56,189,248;
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { background: var(--color-bg); margin: 0; }
+        body { font-family: 'Inter', sans-serif; color: var(--color-text); overflow: hidden; height: 100vh; width: 100vw; }
+        .deck { width: 100vw; height: 100vh; position: relative; }
+        .slide { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: var(--color-bg); display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; transform: scale(0.95); transition: opacity 0.7s ease, transform 0.7s ease; pointer-events: none; overflow: hidden; }
+        .slide.active { opacity: 1; transform: scale(1); pointer-events: all; }
+        .slide > .content { position: relative; z-index: 2; width: 100%; max-width: 1100px; padding: clamp(1.5rem, 4vw, 4rem); }
+        .nav-controls { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; z-index: 100; background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); padding: 10px 24px; border-radius: 40px; border: 1px solid rgba(255,255,255,0.08); }
+        .nav-btn { width: 38px; height: 38px; border: none; background: rgba(255,255,255,0.06); color: #38bdf8; border-radius: 50%; font-size: 1.2rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.3s; }
+        .nav-btn:hover { background: rgba(56,189,248,0.15); }
+        .slide-dots { display: flex; gap: 8px; }
+        .slide-dots .dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.12); cursor: pointer; transition: background 0.3s, transform 0.3s; }
+        .slide-dots .dot.active { background: #38bdf8; transform: scale(1.3); }
+        .slide-counter { font-size: 0.78rem; color: #5a7a99; min-width: 38px; text-align: center; }
+        .reveal { opacity: 0; transform: translateY(20px); }
+
+        @keyframes float-slow { 0%{transform:translate(0,0) scale(1)} 25%{transform:translate(60px,-50px) scale(1.12)} 50%{transform:translate(-40px,40px) scale(0.9)} 75%{transform:translate(50px,20px) scale(1.08)} 100%{transform:translate(0,0) scale(1)} }
+        @keyframes float-drift { 0%{transform:translate(0,0) scale(1) rotate(0deg)} 33%{transform:translate(-50px,-60px) scale(1.15) rotate(3deg)} 66%{transform:translate(40px,30px) scale(0.88) rotate(-2deg)} 100%{transform:translate(0,0) scale(1) rotate(0deg)} }
+        @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-14px)} }
+        @keyframes glow-pulse { 0%,100%{text-shadow:0 0 20px rgba(56,189,248,0.5),0 0 40px rgba(56,189,248,0.2)} 50%{text-shadow:0 0 30px rgba(56,189,248,0.85),0 0 60px rgba(56,189,248,0.35)} }
+
+        .gradient-mesh { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+        .blob { position:absolute; border-radius:50%; filter:blur(80px); animation:float-slow 10s ease-in-out infinite; }
+        .blob:nth-child(2) { animation:float-drift 14s ease-in-out infinite; }
+        .blob:nth-child(3) { animation:float-slow 18s ease-in-out infinite reverse; }
+
+        .slide::before { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E"); background-repeat:repeat; background-size:256px 256px; opacity:0.03; mix-blend-mode:overlay; }
+        .slide::after { content:''; position:absolute; inset:0; z-index:1; pointer-events:none; background:radial-gradient(ellipse at center, transparent 50%, var(--color-vignette) 100%); }
+
+        .text-glow { text-shadow: 0 0 20px rgba(56,189,248,0.5), 0 0 40px rgba(56,189,248,0.2); }
+        .stat-glow { text-shadow: 0 0 30px rgba(56,189,248,0.6), 0 0 60px rgba(56,189,248,0.25); animation: glow-pulse 3s ease-in-out infinite; }
+        .glow-pulse { animation: glow-pulse 3s ease-in-out infinite; }
+
+        /* Agent box colors */
+        .agent-ingest  { border-color: #38bdf8; }
+        .agent-diag    { border-color: #818cf8; }
+        .agent-evo     { border-color: #34d399; }
+        .agent-alert   { border-color: #f87171; }
+
+        .arrow-down { width: 2px; height: 28px; background: linear-gradient(to bottom, #38bdf8, #818cf8); margin: 0 auto; position: relative; }
+        .arrow-down::after { content: ''; position:absolute; bottom:-6px; left:-4px; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:8px solid #818cf8; }
+
+        .code-tag { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 0.78rem; background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.25); border-radius: 6px; padding: 2px 8px; color: #38bdf8; }
+        .code-block { font-family: 'JetBrains Mono', 'Courier New', monospace; font-size: 0.75rem; background: rgba(0,0,0,0.35); border: 1px solid rgba(56,189,248,0.15); border-radius: 10px; padding: 1rem 1.2rem; color: #94b4d4; line-height: 1.7; white-space: pre; }
+
+        .bar-fill { height: 6px; border-radius: 4px; background: linear-gradient(to right, #38bdf8, #818cf8); width: 0%; transition: width 0.9s ease; }
+    </style>
+</head>
+<body>
+
+<div class="mouse-spotlight" style="position:fixed;inset:0;z-index:99;pointer-events:none;"></div>
+
+<div class="deck">
+
+<!-- ═══════════════════════════════ SLIDE 1 – TITLE ═══════════════════════════════ -->
+<div class="slide active" data-slide="1">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:520px;height:520px;top:-120px;right:-100px;background:#38bdf8;opacity:0.14;"></div>
+        <div class="blob" style="width:350px;height:350px;bottom:-80px;left:-60px;background:#818cf8;opacity:0.12;"></div>
+        <div class="blob" style="width:220px;height:220px;top:45%;left:20%;background:#34d399;opacity:0.09;"></div>
+    </div>
+    <canvas class="particle-canvas" style="position:absolute;inset:0;z-index:1;"></canvas>
+    <div class="content text-center">
+        <div style="font-size:96px;animation:float 3s ease-in-out infinite;margin-bottom:1rem;" class="reveal">🏥</div>
+        <h1 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(2.4rem,5.5vw,4.4rem);font-weight:700;background:linear-gradient(135deg,#38bdf8,#818cf8,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;line-height:1.15;margin-bottom:1.2rem;">Hospital Patient Sickness<br>Tracking Pipeline</h1>
+        <p class="reveal" style="font-size:clamp(0.85rem,1.4vw,1.1rem);letter-spacing:6px;text-transform:uppercase;color:#5a7a99;">Powered by Cognee Knowledge Graph &amp; Multi-Agent AI</p>
+        <div class="reveal" style="margin-top:2rem;display:flex;justify-content:center;gap:1.5rem;flex-wrap:wrap;">
+            <span class="code-tag">cognee.add()</span>
+            <span class="code-tag">cognee.cognify()</span>
+            <span class="code-tag">cognee.memify()</span>
+            <span class="code-tag">cognee.improve()</span>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 2 – PROBLEM ═══════════════════════════════ -->
+<div class="slide" data-slide="2">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:380px;height:380px;top:-80px;right:-60px;background:#818cf8;opacity:0.1;"></div>
+        <div class="blob" style="width:260px;height:260px;bottom:-50px;left:-40px;background:#38bdf8;opacity:0.08;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">The Challenge</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.9rem,4vw,3rem);font-weight:700;margin-bottom:2rem;color:#e8f1ff;">Patient data is scattered,<br><span style="background:linear-gradient(135deg,#38bdf8,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">context is lost between visits</span></h2>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.4rem;border-top:3px solid #f87171;">
+                <div style="font-size:2rem;margin-bottom:0.7rem;">📋</div>
+                <div style="font-weight:600;font-size:0.95rem;margin-bottom:0.4rem;color:#e8f1ff;">Fragmented Records</div>
+                <div style="font-size:0.82rem;color:#5a7a99;">Symptoms, labs, and diagnoses stored in silos across separate visits with no cross-visit reasoning</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.4rem;border-top:3px solid #f59e0b;">
+                <div style="font-size:2rem;margin-bottom:0.7rem;">📉</div>
+                <div style="font-weight:600;font-size:0.95rem;margin-bottom:0.4rem;color:#e8f1ff;">No Trajectory Tracking</div>
+                <div style="font-size:0.82rem;color:#5a7a99;">Disease progression is invisible — clinicians lack an automated signal when a patient is deteriorating</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.4rem;border-top:3px solid #818cf8;">
+                <div style="font-size:2rem;margin-bottom:0.7rem;">🤖</div>
+                <div style="font-weight:600;font-size:0.95rem;margin-bottom:0.4rem;color:#e8f1ff;">Stateless AI Systems</div>
+                <div style="font-size:0.82rem;color:#5a7a99;">Traditional RAG forgets context between sessions — agents cannot learn from accumulated patient history</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 3 – COGNEE ROLE ═══════════════════════════════ -->
+<div class="slide" data-slide="3">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:400px;height:400px;top:-100px;left:-80px;background:#38bdf8;opacity:0.1;"></div>
+        <div class="blob" style="width:280px;height:280px;bottom:-60px;right:-50px;background:#34d399;opacity:0.09;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">The Memory Backbone</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.9rem,3.8vw,2.8rem);font-weight:700;margin-bottom:1.8rem;">Cognee: from raw text to<br><span style="background:linear-gradient(135deg,#38bdf8,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">persistent knowledge graph</span></h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(56,189,248,0.2);border-radius:12px;padding:1.3rem;">
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#38bdf8;margin-bottom:0.5rem;">cognee.add()</div>
+                <div style="font-size:0.9rem;color:#94b4d4;">Ingest any text — clinical narratives, lab reports, discharge summaries — into the pipeline</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(129,140,248,0.2);border-radius:12px;padding:1.3rem;">
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#818cf8;margin-bottom:0.5rem;">cognee.cognify()</div>
+                <div style="font-size:0.9rem;color:#94b4d4;">LLM extracts entities &amp; relations, grounded by a medical OWL ontology — builds typed graph edges</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(52,211,153,0.2);border-radius:12px;padding:1.3rem;">
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#34d399;margin-bottom:0.5rem;">cognee.search(GRAPH_COMPLETION)</div>
+                <div style="font-size:0.9rem;color:#94b4d4;">Agents query the graph semantically — traversing Symptom → Diagnosis → Treatment chains</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(56,189,248,0.2);border-radius:12px;padding:1.3rem;">
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#38bdf8;margin-bottom:0.5rem;">cognee.memify() + cognee.improve()</div>
+                <div style="font-size:0.9rem;color:#94b4d4;">Graph self-improves: micro-learning each visit, macro-learning nightly — permanent memory accumulates</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 4 – ARCHITECTURE ═══════════════════════════════ -->
+<div class="slide" data-slide="4">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:350px;height:350px;top:-80px;right:-60px;background:#38bdf8;opacity:0.08;"></div>
+        <div class="blob" style="width:280px;height:280px;bottom:-50px;left:-40px;background:#818cf8;opacity:0.08;"></div>
+    </div>
+    <canvas class="particle-canvas-ambient" style="position:absolute;inset:0;z-index:1;"></canvas>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.6rem;">Pipeline Architecture</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.7rem,3.5vw,2.5rem);font-weight:700;margin-bottom:1.5rem;">4 agents, 1 shared<br><span style="background:linear-gradient(135deg,#38bdf8,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">knowledge graph</span></h2>
+        <div style="display:flex;flex-direction:column;gap:0;align-items:stretch;max-width:740px;margin:0 auto;">
+            <!-- Input -->
+            <div class="reveal" style="text-align:center;background:rgba(255,255,255,0.03);border:1px dashed rgba(255,255,255,0.12);border-radius:10px;padding:0.7rem 1.2rem;font-size:0.85rem;color:#5a7a99;">
+                Raw Visit JSON &nbsp;·&nbsp; symptoms &nbsp;·&nbsp; labs &nbsp;·&nbsp; diagnoses &nbsp;·&nbsp; treatments
+            </div>
+            <div class="arrow-down reveal" style="margin:4px auto;"></div>
+            <!-- Agents row -->
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.9rem;">
+                <div class="reveal" style="background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:1rem;text-align:center;">
+                    <div style="font-size:1.5rem;margin-bottom:0.4rem;">📥</div>
+                    <div style="font-size:0.82rem;font-weight:700;color:#38bdf8;margin-bottom:0.3rem;">Ingestion</div>
+                    <div style="font-size:0.72rem;color:#5a7a99;">add() + cognify() per visit</div>
+                </div>
+                <div class="reveal" style="background:rgba(129,140,248,0.07);border:1px solid rgba(129,140,248,0.3);border-radius:12px;padding:1rem;text-align:center;">
+                    <div style="font-size:1.5rem;margin-bottom:0.4rem;">🔬</div>
+                    <div style="font-size:0.82rem;font-weight:700;color:#818cf8;margin-bottom:0.3rem;">Diagnosis</div>
+                    <div style="font-size:0.72rem;color:#5a7a99;">GRAPH_COMPLETION differential Dx</div>
+                </div>
+                <div class="reveal" style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.3);border-radius:12px;padding:1rem;text-align:center;">
+                    <div style="font-size:1.5rem;margin-bottom:0.4rem;">📈</div>
+                    <div style="font-size:0.82rem;font-weight:700;color:#34d399;margin-bottom:0.3rem;">Evolution</div>
+                    <div style="font-size:0.72rem;color:#5a7a99;">Trajectory score + memify()</div>
+                </div>
+                <div class="reveal" style="background:rgba(248,113,113,0.07);border:1px solid rgba(248,113,113,0.3);border-radius:12px;padding:1rem;text-align:center;">
+                    <div style="font-size:1.5rem;margin-bottom:0.4rem;">🚨</div>
+                    <div style="font-size:0.82rem;font-weight:700;color:#f87171;margin-bottom:0.3rem;">Alert</div>
+                    <div style="font-size:0.72rem;color:#5a7a99;">P1/P2 if score ≥ 5</div>
+                </div>
+            </div>
+            <div class="arrow-down reveal" style="margin:4px auto;"></div>
+            <!-- Graph -->
+            <div class="reveal" style="text-align:center;background:linear-gradient(135deg,rgba(56,189,248,0.1),rgba(129,140,248,0.1));border:1px solid rgba(56,189,248,0.25);border-radius:12px;padding:0.9rem 1.2rem;">
+                <span style="font-weight:700;color:#38bdf8;">Cognee Knowledge Graph</span>
+                <span style="color:#5a7a99;font-size:0.82rem;margin-left:1rem;">Neo4j / Qdrant &nbsp;·&nbsp; RDF Ontology &nbsp;·&nbsp; Vector + Graph search</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 5 – DATA MODELS ═══════════════════════════════ -->
+<div class="slide" data-slide="5">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:360px;height:360px;top:-90px;right:-70px;background:#34d399;opacity:0.09;"></div>
+        <div class="blob" style="width:250px;height:250px;bottom:-50px;left:-40px;background:#38bdf8;opacity:0.07;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">Structured Graph Nodes</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.7rem,3.5vw,2.5rem);font-weight:700;margin-bottom:1.6rem;">7 Pydantic <span style="background:linear-gradient(135deg,#34d399,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">DataPoint models</span></h2>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.9rem;margin-bottom:1.2rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">👤</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#38bdf8;margin-bottom:0.2rem;">Patient</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">demographics, allergies, chronic conditions</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">🗓️</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#818cf8;margin-bottom:0.2rem;">ClinicalVisit</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">ward, physician, date, visit type</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">🤒</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#34d399;margin-bottom:0.2rem;">Symptom</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">name, severity, onset, duration</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">🧪</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#f59e0b;margin-bottom:0.2rem;">LabResult</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">value, unit, reference range, abnormal flag</div>
+            </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.9rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">🩺</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#f87171;margin-bottom:0.2rem;">Diagnosis</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">ICD-10 code, confidence, active/resolved</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:1rem;text-align:center;">
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">💊</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#a78bfa;margin-bottom:0.2rem;">Treatment</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">drug, dosage, route, outcome</div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(56,189,248,0.3);border-radius:10px;padding:1rem;text-align:center;position:relative;overflow:hidden;">
+                <div style="position:absolute;top:6px;right:8px;font-size:0.6rem;text-transform:uppercase;letter-spacing:3px;color:#38bdf8;opacity:0.7;">AI-generated</div>
+                <div style="font-size:1.6rem;margin-bottom:0.4rem;">📊</div>
+                <div style="font-size:0.85rem;font-weight:700;color:#38bdf8;margin-bottom:0.2rem;">EvolutionMarker</div>
+                <div style="font-size:0.72rem;color:#5a7a99;">trajectory, severity score 0–10, key drivers</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 6 – ONTOLOGY ═══════════════════════════════ -->
+<div class="slide" data-slide="6">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:380px;height:380px;top:-90px;left:-70px;background:#818cf8;opacity:0.1;"></div>
+        <div class="blob" style="width:250px;height:250px;bottom:-50px;right:-40px;background:#38bdf8;opacity:0.08;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">medical_ontology.owl</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.7rem,3.5vw,2.5rem);font-weight:700;margin-bottom:1.6rem;">Schema enforcement for<br><span style="background:linear-gradient(135deg,#818cf8,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">semantically typed graph edges</span></h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;align-items:start;">
+            <div>
+                <div class="reveal" style="margin-bottom:1rem;">
+                    <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#818cf8;margin-bottom:0.5rem;">4-Step Cognee Matching</div>
+                    <div style="display:flex;flex-direction:column;gap:0.5rem;">
+                        <div style="display:flex;align-items:center;gap:0.7rem;font-size:0.84rem;color:#94b4d4;"><span style="width:22px;height:22px;background:rgba(129,140,248,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#818cf8;font-weight:700;flex-shrink:0;">1</span>Entity Extraction — LLM pulls types from narrative</div>
+                        <div style="display:flex;align-items:center;gap:0.7rem;font-size:0.84rem;color:#94b4d4;"><span style="width:22px;height:22px;background:rgba(129,140,248,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#818cf8;font-weight:700;flex-shrink:0;">2</span>Subgraph Matching — compare to OWL classes</div>
+                        <div style="display:flex;align-items:center;gap:0.7rem;font-size:0.84rem;color:#94b4d4;"><span style="width:22px;height:22px;background:rgba(129,140,248,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#818cf8;font-weight:700;flex-shrink:0;">3</span>Mapping — entities linked to ontology individuals</div>
+                        <div style="display:flex;align-items:center;gap:0.7rem;font-size:0.84rem;color:#94b4d4;"><span style="width:22px;height:22px;background:rgba(129,140,248,0.2);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:0.7rem;color:#818cf8;font-weight:700;flex-shrink:0;">4</span>Graph Enrichment — ontology subgraph merged in</div>
+                    </div>
+                </div>
+            </div>
+            <div class="reveal">
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:4px;color:#38bdf8;margin-bottom:0.6rem;">Key object properties</div>
+                <div class="code-block">Symptom ──leadsToDiagnosis──► Diagnosis
+LabResult ─supportsDiagnosis──► Diagnosis
+Diagnosis ────treatedWith──────► Treatment
+Patient ──────hasVisit──────────► ClinicalVisit
+Patient ─hasEvolutionMarker──► EvolutionMarker</div>
+                <div style="margin-top:0.8rem;background:rgba(56,189,248,0.06);border-left:3px solid #38bdf8;border-radius:0 8px 8px 0;padding:0.7rem 1rem;font-size:0.8rem;color:#94b4d4;">
+                    Passed to: <span class="code-tag">cognify(ontology_file_path="medical_ontology.owl")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 7 – AGENTS DETAIL ═══════════════════════════════ -->
+<div class="slide" data-slide="7">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:360px;height:360px;top:-80px;right:-60px;background:#34d399;opacity:0.09;"></div>
+        <div class="blob" style="width:240px;height:240px;bottom:-40px;left:-30px;background:#818cf8;opacity:0.08;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">Agent Responsibilities</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.5rem,3vw,2.2rem);font-weight:700;margin-bottom:1.5rem;">Each agent owns one concern,<br><span style="background:linear-gradient(135deg,#34d399,#818cf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">all share the same memory</span></h2>
+        <div style="display:flex;flex-direction:column;gap:0.8rem;">
+            <div class="reveal" style="display:flex;align-items:center;gap:1.2rem;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.2);border-radius:10px;padding:0.9rem 1.2rem;">
+                <span style="font-size:1.5rem;min-width:36px;text-align:center;">📥</span>
+                <div style="min-width:120px;font-weight:700;font-size:0.9rem;color:#38bdf8;">IngestionAgent</div>
+                <div style="font-size:0.82rem;color:#94b4d4;">Builds DataPoint nodes → <span class="code-tag">cognee.add(narrative)</span> → <span class="code-tag">cognee.cognify(ontology)</span> with clinical extraction prompt</div>
+            </div>
+            <div class="reveal" style="display:flex;align-items:center;gap:1.2rem;background:rgba(129,140,248,0.06);border:1px solid rgba(129,140,248,0.2);border-radius:10px;padding:0.9rem 1.2rem;">
+                <span style="font-size:1.5rem;min-width:36px;text-align:center;">🔬</span>
+                <div style="min-width:120px;font-weight:700;font-size:0.9rem;color:#818cf8;">DiagnosisAgent</div>
+                <div style="font-size:0.82rem;color:#94b4d4;">Fires 2 <span class="code-tag">GRAPH_COMPLETION</span> queries — patient history + cross-patient patterns → returns differential diagnoses with ICD-10 evidence</div>
+            </div>
+            <div class="reveal" style="display:flex;align-items:center;gap:1.2rem;background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.2);border-radius:10px;padding:0.9rem 1.2rem;">
+                <span style="font-size:1.5rem;min-width:36px;text-align:center;">📈</span>
+                <div style="min-width:120px;font-weight:700;font-size:0.9rem;color:#34d399;">EvolutionAgent</div>
+                <div style="font-size:0.82rem;color:#94b4d4;">Queries history + labs + progression → computes severity score 0–10 + trajectory → persists <span class="code-tag">EvolutionMarker</span> → calls <span class="code-tag">cognee.memify()</span></div>
+            </div>
+            <div class="reveal" style="display:flex;align-items:center;gap:1.2rem;background:rgba(248,113,113,0.06);border:1px solid rgba(248,113,113,0.2);border-radius:10px;padding:0.9rem 1.2rem;">
+                <span style="font-size:1.5rem;min-width:36px;text-align:center;">🚨</span>
+                <div style="min-width:120px;font-weight:700;font-size:0.9rem;color:#f87171;">AlertAgent</div>
+                <div style="font-size:0.82rem;color:#94b4d4;"><strong style="color:#f59e0b;">P1 (score ≥ 7.0)</strong> critical alert → <strong style="color:#818cf8;">P2 (score ≥ 5.0)</strong> urgent alert → hooks to PagerDuty / Slack / EHR notifications</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 8 – LEARNING LOOP ═══════════════════════════════ -->
+<div class="slide" data-slide="8">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:400px;height:400px;top:-100px;right:-80px;background:#38bdf8;opacity:0.1;"></div>
+        <div class="blob" style="width:280px;height:280px;bottom:-60px;left:-50px;background:#34d399;opacity:0.09;"></div>
+        <div class="blob" style="width:200px;height:200px;top:50%;left:30%;background:#818cf8;opacity:0.07;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">Self-Improvement</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.7rem,3.5vw,2.5rem);font-weight:700;margin-bottom:1.8rem;">Two learning loops:<br><span style="background:linear-gradient(135deg,#38bdf8,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">micro per visit, macro nightly</span></h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;">
+            <div class="reveal" style="background:rgba(52,211,153,0.07);border:1px solid rgba(52,211,153,0.25);border-radius:14px;padding:1.4rem;">
+                <div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:1rem;">
+                    <span style="font-size:1.8rem;">🔄</span>
+                    <span class="code-tag" style="border-color:rgba(52,211,153,0.4);color:#34d399;">cognee.memify()</span>
+                </div>
+                <div style="font-weight:700;color:#34d399;font-size:1rem;margin-bottom:0.6rem;">Micro-learning — every visit</div>
+                <ul style="font-size:0.83rem;color:#94b4d4;padding-left:1.2rem;line-height:1.8;">
+                    <li>Prunes stale / redundant nodes</li>
+                    <li>Consolidates duplicate entities (e.g. two HbA1c nodes → one)</li>
+                    <li>Strengthens frequently traversed edges</li>
+                    <li>Called inside EvolutionAgent.assess_patient()</li>
+                </ul>
+            </div>
+            <div class="reveal" style="background:rgba(56,189,248,0.07);border:1px solid rgba(56,189,248,0.25);border-radius:14px;padding:1.4rem;">
+                <div style="display:flex;align-items:center;gap:0.8rem;margin-bottom:1rem;">
+                    <span style="font-size:1.8rem;">🌙</span>
+                    <span class="code-tag">cognee.improve()</span>
+                </div>
+                <div style="font-weight:700;color:#38bdf8;font-size:1rem;margin-bottom:0.6rem;">Macro-learning — nightly cron</div>
+                <ul style="font-size:0.83rem;color:#94b4d4;padding-left:1.2rem;line-height:1.8;">
+                    <li>Bridges session memory → permanent long-term memory</li>
+                    <li>Confirms which symptom→diagnosis paths were correct</li>
+                    <li>Graph accuracy improves with every patient encounter</li>
+                    <li>Scheduled via APScheduler at 2am in pipeline.run_learning_cycle()</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 9 – DEMO CASE ═══════════════════════════════ -->
+<div class="slide" data-slide="9">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:370px;height:370px;top:-90px;left:-70px;background:#f87171;opacity:0.09;"></div>
+        <div class="blob" style="width:260px;height:260px;bottom:-50px;right:-40px;background:#38bdf8;opacity:0.08;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">Demo Walkthrough · Patient: Elena Kovacs</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.5rem,3vw,2.1rem);font-weight:700;margin-bottom:1.4rem;">From outpatient visit to<br><span style="background:linear-gradient(135deg,#f87171,#f59e0b);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">P1 emergency alert in 2 visits</span></h2>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(52,211,153,0.3);border-radius:12px;padding:1.2rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
+                    <div style="font-weight:700;color:#34d399;font-size:0.9rem;">Visit 1 · March 2026</div>
+                    <span style="background:rgba(52,211,153,0.15);color:#34d399;font-size:0.7rem;padding:2px 8px;border-radius:20px;">Outpatient</span>
+                </div>
+                <div style="font-size:0.8rem;color:#94b4d4;line-height:1.7;">
+                    <div>🩺 <strong style="color:#e8f1ff;">Complaint:</strong> Poorly controlled blood sugar</div>
+                    <div>🤒 <strong style="color:#e8f1ff;">Symptoms:</strong> Fatigue, polyuria, blurred vision</div>
+                    <div>🧪 <strong style="color:#e8f1ff;">HbA1c:</strong> 9.2% (ref &lt;7.0) ⚠️ &nbsp; eGFR: 62</div>
+                    <div>🩺 <strong style="color:#e8f1ff;">Dx:</strong> E11.65 Type 2 DM poor control</div>
+                    <div>💊 <strong style="color:#e8f1ff;">Rx:</strong> Metformin 1g BD + Linagliptin</div>
+                </div>
+                <div style="margin-top:0.8rem;display:flex;align-items:center;gap:0.6rem;">
+                    <span style="font-size:0.72rem;color:#5a7a99;">Trajectory:</span>
+                    <span style="background:rgba(52,211,153,0.15);color:#34d399;font-size:0.72rem;padding:2px 10px;border-radius:20px;">stable · score 3.2</span>
+                </div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(248,113,113,0.4);border-radius:12px;padding:1.2rem;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.8rem;">
+                    <div style="font-weight:700;color:#f87171;font-size:0.9rem;">Visit 2 · June 2026</div>
+                    <span style="background:rgba(248,113,113,0.15);color:#f87171;font-size:0.7rem;padding:2px 8px;border-radius:20px;">Emergency</span>
+                </div>
+                <div style="font-size:0.8rem;color:#94b4d4;line-height:1.7;">
+                    <div>🩺 <strong style="color:#e8f1ff;">Complaint:</strong> Leg swelling, worsening kidneys</div>
+                    <div>🤒 <strong style="color:#e8f1ff;">Symptoms:</strong> Severe oedema, dyspnoea, oliguria</div>
+                    <div>🧪 <strong style="color:#e8f1ff;">eGFR: 34 ⚠️</strong> Creatinine: 198 ⚠️ BNP: 620 ⚠️</div>
+                    <div>🩺 <strong style="color:#e8f1ff;">Dx:</strong> N18.3 CKD Stage 3 + I50.9 Heart Failure</div>
+                    <div>💊 <strong style="color:#e8f1ff;">Rx:</strong> Furosemide IV + Dapagliflozin</div>
+                </div>
+                <div style="margin-top:0.8rem;display:flex;align-items:center;gap:0.6rem;">
+                    <span style="font-size:0.72rem;color:#5a7a99;">Trajectory:</span>
+                    <span style="background:rgba(248,113,113,0.15);color:#f87171;font-size:0.72rem;padding:2px 10px;border-radius:20px;">🚨 critical · score 7.8 → P1 ALERT</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 10 – EXTENSIONS ═══════════════════════════════ -->
+<div class="slide" data-slide="10">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:400px;height:400px;top:-100px;right:-80px;background:#818cf8;opacity:0.1;"></div>
+        <div class="blob" style="width:280px;height:280px;bottom:-60px;left:-50px;background:#38bdf8;opacity:0.08;"></div>
+    </div>
+    <div class="content">
+        <p class="reveal" style="text-transform:uppercase;letter-spacing:5px;font-size:0.78rem;color:#5a7a99;margin-bottom:0.8rem;">Extending the Pipeline</p>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(1.7rem,3.5vw,2.5rem);font-weight:700;margin-bottom:1.6rem;">Add capabilities without<br><span style="background:linear-gradient(135deg,#818cf8,#38bdf8);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">touching the graph schema</span></h2>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:1rem;">
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.1rem;display:flex;gap:0.9rem;align-items:flex-start;">
+                <span style="font-size:1.5rem;flex-shrink:0;">🖼️</span>
+                <div>
+                    <div style="font-weight:700;font-size:0.9rem;color:#e8f1ff;margin-bottom:0.3rem;">Imaging Agent</div>
+                    <div style="font-size:0.8rem;color:#5a7a99;">DICOM report text → <span class="code-tag">cognee.add(report)</span> — MRI/CT findings auto-link to patient nodes</div>
+                </div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.1rem;display:flex;gap:0.9rem;align-items:flex-start;">
+                <span style="font-size:1.5rem;flex-shrink:0;">💊</span>
+                <div>
+                    <div style="font-weight:700;font-size:0.9rem;color:#e8f1ff;margin-bottom:0.3rem;">Medication Safety Agent</div>
+                    <div style="font-size:0.8rem;color:#5a7a99;">Query <em>"drug interactions for {patient} given {new_drug}"</em> via <span class="code-tag">GRAPH_COMPLETION</span></div>
+                </div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.1rem;display:flex;gap:0.9rem;align-items:flex-start;">
+                <span style="font-size:1.5rem;flex-shrink:0;">🏥</span>
+                <div>
+                    <div style="font-weight:700;font-size:0.9rem;color:#e8f1ff;margin-bottom:0.3rem;">Discharge Planning Agent</div>
+                    <div style="font-size:0.8rem;color:#5a7a99;">Query EvolutionMarker nodes across last N visits to forecast readmission risk</div>
+                </div>
+            </div>
+            <div class="reveal" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:1.1rem;display:flex;gap:0.9rem;align-items:flex-start;">
+                <span style="font-size:1.5rem;flex-shrink:0;">📊</span>
+                <div>
+                    <div style="font-weight:700;font-size:0.9rem;color:#e8f1ff;margin-bottom:0.3rem;">Population Health Agent</div>
+                    <div style="font-size:0.8rem;color:#5a7a99;"><span class="code-tag">cross_patient_insight()</span> — cohort analytics: <em>"Which diabetic patients developed CKD within 1 year?"</em></div>
+                </div>
+            </div>
+        </div>
+        <div class="reveal" style="margin-top:1.1rem;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.2);border-radius:10px;padding:0.8rem 1.2rem;font-size:0.8rem;color:#94b4d4;text-align:center;">
+            Production stack: <strong style="color:#38bdf8;">Neo4j</strong> (graph) · <strong style="color:#818cf8;">Qdrant</strong> (vectors) · <strong style="color:#34d399;">OpenAI gpt-4o-mini</strong> (extraction) · <strong style="color:#f59e0b;">APScheduler</strong> (nightly improve) — all wired via Docker Compose
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════ SLIDE 11 – CLOSING ═══════════════════════════════ -->
+<div class="slide" data-slide="11">
+    <div class="gradient-mesh">
+        <div class="blob" style="width:500px;height:500px;top:-120px;right:-100px;background:#38bdf8;opacity:0.14;"></div>
+        <div class="blob" style="width:360px;height:360px;bottom:-80px;left:-60px;background:#818cf8;opacity:0.12;"></div>
+        <div class="blob" style="width:240px;height:240px;top:40%;left:20%;background:#34d399;opacity:0.09;"></div>
+    </div>
+    <canvas class="particle-canvas" style="position:absolute;inset:0;z-index:1;"></canvas>
+    <div class="content text-center">
+        <div style="font-size:80px;animation:float 3s ease-in-out infinite;margin-bottom:1rem;" class="reveal">🧠</div>
+        <h2 class="reveal" style="font-family:'Instrument Serif',serif;font-size:clamp(2rem,4.5vw,3.5rem);font-weight:700;background:linear-gradient(135deg,#38bdf8,#818cf8,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:1rem;">A hospital that remembers</h2>
+        <p class="reveal" style="font-size:clamp(0.9rem,1.4vw,1.1rem);color:#94b4d4;max-width:600px;margin:0 auto 1.8rem;line-height:1.7;">Every patient visit enriches a shared knowledge graph. Agents learn continuously through cognee.memify() and cognee.improve() — the longer it runs, the smarter it gets.</p>
+        <div class="reveal" style="display:flex;justify-content:center;gap:1.2rem;flex-wrap:wrap;">
+            <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(56,189,248,0.2);border-radius:10px;padding:0.7rem 1.4rem;text-align:center;">
+                <div style="font-size:1.5rem;font-weight:900;color:#38bdf8;" class="stat-glow">7</div>
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:3px;color:#5a7a99;">Data models</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(129,140,248,0.2);border-radius:10px;padding:0.7rem 1.4rem;text-align:center;">
+                <div style="font-size:1.5rem;font-weight:900;color:#818cf8;" class="stat-glow">4</div>
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:3px;color:#5a7a99;">AI agents</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(52,211,153,0.2);border-radius:10px;padding:0.7rem 1.4rem;text-align:center;">
+                <div style="font-size:1.5rem;font-weight:900;color:#34d399;" class="stat-glow">6</div>
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:3px;color:#5a7a99;">Cognee ops</div>
+            </div>
+            <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(248,113,113,0.2);border-radius:10px;padding:0.7rem 1.4rem;text-align:center;">
+                <div style="font-size:1.5rem;font-weight:900;color:#f87171;" class="stat-glow">∞</div>
+                <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:3px;color:#5a7a99;">Learns over time</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+</div><!-- end .deck -->
+
+<div class="nav-controls">
+    <button class="nav-btn" onclick="changeSlide(-1)">&#8249;</button>
+    <div class="slide-dots" id="dots"></div>
+    <button class="nav-btn" onclick="changeSlide(1)">&#8250;</button>
+    <span class="slide-counter" id="counter">1 / 11</span>
+</div>
+
+<script>
+    let current = 1;
+    const total = document.querySelectorAll('.slide').length;
+    const dotsContainer = document.getElementById('dots');
+    const counter = document.getElementById('counter');
+    for (let i = 1; i <= total; i++) { const dot = document.createElement('div'); dot.className = 'dot' + (i === 1 ? ' active' : ''); dot.onclick = () => goToSlide(i); dotsContainer.appendChild(dot); }
+
+    function goToSlide(n) {
+        const prev = document.querySelector('.slide.active');
+        const next = document.querySelector(`.slide[data-slide="${n}"]`);
+        if (prev) prev.classList.remove('active');
+        if (next) { next.classList.add('active'); animateSlide(next); }
+        current = n; updateNav();
+    }
+    function changeSlide(dir) { let next = current + dir; if (next < 1) next = total; if (next > total) next = 1; goToSlide(next); }
+    function updateNav() { document.querySelectorAll('.dot').forEach((d, i) => d.classList.toggle('active', i + 1 === current)); counter.textContent = current + ' / ' + total; }
+
+    document.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); changeSlide(1); } if (e.key === 'ArrowLeft') { e.preventDefault(); changeSlide(-1); } });
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+    document.addEventListener('touchend', (e) => { const diff = touchStartX - e.changedTouches[0].clientX; if (Math.abs(diff) > 50) changeSlide(diff > 0 ? 1 : -1); });
+
+    function animateSlide(slide) {
+        slide.querySelectorAll('.reveal').forEach((el, i) => {
+            el.style.transition = 'none'; el.style.opacity = '0'; el.style.transform = 'translateY(20px)'; el.offsetHeight;
+            const delay = i * 0.08;
+            el.style.transition = `opacity 0.35s ease ${delay}s, transform 0.35s ease ${delay}s`;
+            el.style.opacity = '1'; el.style.transform = 'translateY(0px)';
+        });
+        slide.querySelectorAll('.bar-fill:not(.fill-init)').forEach((bar, i) => {
+            bar.classList.add('fill-init'); bar.style.width = '0%'; bar.style.transition = `width 0.9s ease ${i * 0.1}s`; bar.offsetHeight; bar.style.width = bar.dataset.width + '%';
+        });
+    }
+
+    document.addEventListener('mousemove', (e) => {
+        const spotlight = document.querySelector('.mouse-spotlight');
+        if (spotlight) spotlight.style.background = `radial-gradient(600px circle at ${e.clientX}px ${e.clientY}px, rgba(56,189,248,0.05), transparent 40%)`;
+    });
+
+    window.initParticles = function(canvas, options) {
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+        const interactive = options.interactive !== false;
+        const count = options.count || (interactive ? 55 : 18);
+        let mx = -1000, my = -1000;
+        const particles = Array.from({ length: count }, () => ({
+            x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+            vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3,
+            size: Math.random() * 2.2 + 0.6, alpha: Math.random() * 0.3 + 0.08
+        }));
+        if (interactive) { canvas.addEventListener('mousemove', (e) => { const r = canvas.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; }); canvas.addEventListener('mouseleave', () => { mx = -1000; my = -1000; }); }
+        (function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach(p => {
+                if (interactive) { const dx = p.x - mx, dy = p.y - my, dist = Math.sqrt(dx*dx+dy*dy); if (dist < 120) { const f = (120-dist)/120*2; p.vx += (dx/dist)*f*0.1; p.vy += (dy/dist)*f*0.1; } }
+                p.vx *= 0.98; p.vy *= 0.98; p.x += p.vx; p.y += p.vy;
+                if (p.x < 0) p.x = canvas.width; if (p.x > canvas.width) p.x = 0;
+                if (p.y < 0) p.y = canvas.height; if (p.y > canvas.height) p.y = 0;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(56,189,248,${p.alpha})`; ctx.fill();
+            });
+            requestAnimationFrame(animate);
+        })();
+    };
+    document.querySelectorAll('.particle-canvas').forEach(c => window.initParticles(c, { interactive: true, count: 55 }));
+    document.querySelectorAll('.particle-canvas-ambient').forEach(c => window.initParticles(c, { interactive: false, count: 18 }));
+
+    try { animateSlide(document.querySelector('.slide.active')); } catch(e) {}
+</script>
+</body>
+</html>
